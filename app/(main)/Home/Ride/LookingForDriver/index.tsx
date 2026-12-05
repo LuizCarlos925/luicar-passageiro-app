@@ -48,6 +48,7 @@ const LookingForDriver = () => {
   const { setModal } = useModal();
 
   const { ride, handleFindRide } = useRide();
+  const isDelivery = String((ride as any)?.deliveryType) === 'delivery';
   const { user } = useAuth();
   const [pixCode, setPixCode] = useState('');
   const card =
@@ -232,7 +233,7 @@ const LookingForDriver = () => {
           showsVerticalScrollIndicator={false}
         >
           <Text size={20} fontWeight={700} color={colors.neutro_00}>
-            Informações da corrida
+            {isDelivery ? 'Informações da entrega' : 'Informações da corrida'}
           </Text>
 
           <View style={styles.row}>
@@ -251,7 +252,7 @@ const LookingForDriver = () => {
             <View style={styles.row}>
               <View style={styles.column}>
                 <Text size={16} color={colors.neutro_00}>
-                  Valor da corrida
+                  {isDelivery ? 'Valor da entrega' : 'Valor da corrida'}
                 </Text>
                 <Text size={24} fontWeight={600} color={colors.neutro_00}>
                   {formatCurrency(ride?.totalValue || 0)}
@@ -288,7 +289,7 @@ const LookingForDriver = () => {
         setIsVisible(true);
       }}
     >
-      Cancelar corrida
+      {isDelivery ? 'Cancelar entrega' : 'Cancelar corrida'}
     </Button>
   </View>
 )}
@@ -387,7 +388,7 @@ const LookingForDriver = () => {
     }}
     style={{ marginTop: 'auto' }}
   >
-    Cancelar corrida
+    {isDelivery ? 'Cancelar entrega' : 'Cancelar corrida'}
   </Button>
 )}           
 

@@ -37,6 +37,16 @@ const Waiting = () => {
   const { top } = useSafeAreaInsets();
 
   const { ride, handleFindRide } = useRide();
+  const isDelivery = String((ride as any)?.deliveryType) === 'delivery';
+  const DeliveryStatus: any = Object.fromEntries(
+    Object.entries(Status).map(([k, v]: any) => [
+      k,
+      k === 'motoristaDeslocandoInicio'
+        ? { ...v, title: 'A caminho da coleta', subtitle: 'O motorista está indo buscar o pacote' }
+        : { ...v, title: 'Motorista chegou para a coleta', subtitle: 'Entregue o pacote ao motorista no local de coleta' },
+    ]),
+  );
+  const StatusMap: any = isDelivery ? DeliveryStatus : Status;
 
   const bsCancelRef = useRef<BottomSheet>(null);
 
@@ -107,7 +117,7 @@ const Waiting = () => {
             <ActivityIndicator size={22} color={colors.neutro_00} />
 
             <Text size={16} color={colors.neutro_00}>
-              {Status?.[status as keyof typeof Status]?.title}
+              {StatusMap?.[status as keyof typeof Status]?.title}
             </Text>
           </View>
 
@@ -117,7 +127,7 @@ const Waiting = () => {
             color={colors.neutro_00}
             style={{ textAlign: 'center' }}
           >
-            {Status?.[status as keyof typeof Status]?.subtitle}
+            {StatusMap?.[status as keyof typeof Status]?.subtitle}
           </Text>
 
           <Counter date={ride?.arrivalOriginAt} type="regressivo" />
@@ -129,6 +139,11 @@ const Waiting = () => {
           Informações da viagem
         </Text>
 
+        {isDelivery && (
+          <Text size={14} color={colors.neutro_00}>
+            {`Entrega para ${(ride as any)?.recipientName || ''} • código de entrega: ${String((ride as any)?.recipientPhone || '').slice(-4)}`}
+          </Text>
+        )}
         <DriverCard vehicle={ride?.vehicle} driver={ride?.driver} />
 
         <GroupText
@@ -163,7 +178,7 @@ const Waiting = () => {
         <Divider />
 
         <GroupText
-          title1="Valor da corrida"
+          title1={isDelivery ? 'Valor da entrega' : 'Valor da corrida'}
           title2="Forma de pagamento"
           text1={formatCurrency(ride?.totalValue || 0)}
           text2={formatPaymentMethod(ride?.paymentMethod || '')}
@@ -172,7 +187,7 @@ const Waiting = () => {
 
         <Divider />
 
-        <Button onPress={() => setIsVisible(true)}>Cancelar corrida</Button>
+        <Button onPress={() => setIsVisible(true)}>{isDelivery ? 'Cancelar entrega' : 'Cancelar corrida'}</Button>
       </View>
     </GlobalContainer>
   );

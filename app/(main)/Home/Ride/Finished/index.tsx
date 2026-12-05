@@ -31,6 +31,8 @@ const Finished = () => {
   const bottomSheetRef = React.useRef<BottomSheet>(null);
 
   const { ride } = useRide();
+  const isDelivery = String((ride as any)?.deliveryType) === 'delivery';
+  const deliveryStage = String((ride as any)?.deliveryStage || '');
   const { data: rating } = useRating(ride?.driver?.id, 'driver');
 
   const [isVisible, setIsVisible] = useState(false);
@@ -99,7 +101,7 @@ const Finished = () => {
       }
     >
       <Text size={20} fontWeight={600} marginTop={24}>
-        Corrida finalizada
+        {isDelivery ? (deliveryStage === 'devolvido' ? 'Pacote devolvido' : 'Entrega concluída') : 'Corrida finalizada'}
       </Text>
 
       <AvatarImage uri={ride?.driver?.image?.url} size={80} />

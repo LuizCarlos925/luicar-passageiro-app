@@ -22,6 +22,8 @@ const InProgress = () => {
   const { top } = useSafeAreaInsets();
 
   const { ride, handleFindRide } = useRide();
+  const isDelivery = String((ride as any)?.deliveryType) === 'delivery';
+  const deliveryStage = String((ride as any)?.deliveryStage || '');
 
   useFocusEffect(
     useCallback(() => {
@@ -46,7 +48,7 @@ const InProgress = () => {
             <ActivityIndicator size={22} color={colors.neutro_00} />
 
             <Text size={16} color={colors.neutro_00}>
-              Você está a caminho do seu destino
+              {isDelivery ? (deliveryStage === 'destinatarioAusente' ? 'Destinatário ausente: o pacote está voltando' : 'Seu pacote está a caminho do destino') : 'Você está a caminho do seu destino'}
             </Text>
           </View>
 
@@ -56,7 +58,7 @@ const InProgress = () => {
             color={colors.neutro_00}
             style={{ textAlign: 'center' }}
           >
-            Corrida iniciada
+            {isDelivery ? 'Pacote coletado' : 'Corrida iniciada'}
           </Text>
 
           <Text color={colors.neutro_00}>
@@ -75,6 +77,11 @@ const InProgress = () => {
           Informações da viagem
         </Text>
 
+        {isDelivery && (
+          <Text size={14} color={colors.neutro_00}>
+            {`Entrega para ${(ride as any)?.recipientName || ''} • código de entrega: ${String((ride as any)?.recipientPhone || '').slice(-4)}`}
+          </Text>
+        )}
         <DriverCard vehicle={ride?.vehicle} driver={ride?.driver} />
 
         <GroupText
@@ -109,7 +116,7 @@ const InProgress = () => {
         <Divider />
 
         <GroupText
-          title1="Valor da corrida"
+          title1={isDelivery ? 'Valor da entrega' : 'Valor da corrida'}
           title2="Forma de pagamento"
           text1={formatCurrency(ride?.totalValue || 0)}
           text2={formatPaymentMethod(ride?.paymentMethod || '')}
