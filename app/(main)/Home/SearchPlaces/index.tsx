@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useForm, useWatch } from 'react-hook-form';
 import { router, useLocalSearchParams } from 'expo-router';
 import { yupResolver } from '@hookform/resolvers/yup';
@@ -76,6 +76,48 @@ const SearchPlaces = () => {
   const [originAddress, setOriginAddress] = useState<string>('');
   const [destinationAddress, setDestinationAddress] = useState<string>('');
 
+  // Entregas (dez/2026)
+  const [serviceType, setServiceType] = useState<'ride' | 'delivery'>('ride');
+  const [recipientName, setRecipientName] = useState('');
+  const [recipientPhone, setRecipientPhone] = useState('');
+  const [deliveryDescription, setDeliveryDescription] = useState('');
+  const isDelivery = serviceType === 'delivery';
+  const recipientPhoneDigits = recipientPhone.replace(/\D/g, '').slice(0, 11);
+
+  const formatPhone = (value: string) => {
+    const d = value.replace(/\D/g, '').slice(0, 11);
+    if (d.length <= 2) return d;
+    if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+    if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+    return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  };
+
+  const validateDelivery = () => {
+    if (!isDelivery) return true;
+    if (recipientName.trim().length < 2) {
+      Alert.alert('Entrega', 'Informe o nome de quem vai receber.');
+      return false;
+    }
+    if (recipientPhoneDigits.length < 10) {
+      Alert.alert('Entrega', 'Informe o telefone de quem vai receber, com DDD.');
+      return false;
+    }
+    if (deliveryDescription.trim().length < 3) {
+      Alert.alert('Entrega', 'Descreva o que vai ser entregue.');
+      return false;
+    }
+    return true;
+  };
+
+  const deliveryPayload = isDelivery
+    ? {
+        deliveryType: 'delivery',
+        recipientName: recipientName.trim(),
+        recipientPhone: recipientPhoneDigits,
+        description: deliveryDescription.trim(),
+      }
+    : {};
+
   const { data: categories, error: pricesError } = useCategoriesPrices(
     originAddress,
     destinationAddress,
@@ -131,6 +173,7 @@ const SearchPlaces = () => {
   }, [currentLocation]);
 
   const onSubmit = async () => {
+    if (!validateDelivery()) return;
     setIsLoading(true);
     try {
         const { data } = await api.get<IGeolocation>('/getGeocodeAddress', {
@@ -146,6 +189,7 @@ const SearchPlaces = () => {
           subcategoryId: 1,
           categoryId: 1,
           onlyWoman: isWoman,
+          ...deliveryPayload,
         });
 
         logRideAttemptEvent({
@@ -264,7 +308,7 @@ const SearchPlaces = () => {
           name="origin"
           control={control}
           iconLeft="PinIcon"
-          placeholder="Insira o local de partida"
+          placeholder={isDelivery ? 'Onde buscar o pacote' : 'Insira o local de partida'}
           iconColor={colors.primary_100}
           defaultValue={params.origin || currentLocation}
           containerStyle={styles.input}
@@ -278,7 +322,7 @@ const SearchPlaces = () => {
           name="destination"
           control={control}
           iconLeft="FlagIcon"
-          placeholder="Insira o destino/CEP"
+          placeholder={isDelivery ? 'Para onde levar o pacote' : 'Insira o destino/CEP'}
           defaultValue={params.destination || ''}
           iconColor={colors.primary_100}
           containerStyle={styles.input}
@@ -326,6 +370,56 @@ const SearchPlaces = () => {
           Escolha como prosseguir
         </Text>
 
+        <View style={styles.serviceSwitch}>
+          {(['ride', 'delivery'] as const).map(type => (
+            <Pressable
+              key={type}
+              onPress={() => setServiceType(type)}
+              style={[styles.serviceOption, serviceType === type && styles.serviceOptionActive]}
+            >
+              <Text
+                size={15}
+                fontWeight={600}
+                color={serviceType === type ? colors.neutro_00 : colors.secondary_80}
+              >
+                {type === 'ride' ? 'Corrida' : 'Entrega'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {isDelivery && (
+          <View style={styles.deliveryBox}>
+            <TextInput
+              value={recipientName}
+              onChangeText={setRecipientName}
+              placeholder="Nome de quem vai receber"
+              placeholderTextColor="#9AA0A6"
+              style={styles.deliveryInput}
+              maxLength={60}
+            />
+            <TextInput
+              value={recipientPhone}
+              onChangeText={v => setRecipientPhone(formatPhone(v))}
+              placeholder="Telefone de quem vai receber (com DDD)"
+              placeholderTextColor="#9AA0A6"
+              keyboardType="phone-pad"
+              style={styles.deliveryInput}
+            />
+            <TextInput
+              value={deliveryDescription}
+              onChangeText={setDeliveryDescription}
+              placeholder="O que vai ser entregue? Ex.: envelope com documentos"
+              placeholderTextColor="#9AA0A6"
+              style={styles.deliveryInput}
+              maxLength={120}
+            />
+            <Text size={13} color={colors.secondary_80}>
+              O código de entrega são os 4 últimos dígitos do telefone de quem recebe. Avise o destinatário.
+            </Text>
+          </View>
+        )}
+
         {user?.passenger?.gender === 'feminino' && (
           <ButtonWoman name="isWoman" control={control} />
         )}
@@ -344,9 +438,9 @@ const SearchPlaces = () => {
 
         {isOutOfArea && (
           <Text size={16} fontWeight={500} color={colors.secondary_80}>
-            Ainda não atendemos essa região. No momento, as corridas precisam
-            sair de Santo André, São Bernardo do Campo, São Caetano do Sul ou
-            Mauá.
+            Ainda não atendemos essa região. No momento atendemos o ABC (Santo André,
+            São Bernardo do Campo, São Caetano do Sul e Mauá) e Boituva, Cerquilho
+            e Tietê.
           </Text>
         )}
 
@@ -358,7 +452,7 @@ const SearchPlaces = () => {
           style={{ ...styles.button, opacity: !disableButton ? 1 : 0.7 }}
           disabled={disableButton}
         >
-          Solicitar motorista
+          {isDelivery ? 'Solicitar entrega' : 'Solicitar motorista'}
         </Button>
       </View>
     </GlobalContainer>
@@ -406,6 +500,37 @@ const styles = StyleSheet.create({
     width: '100%',
     gap: 10,
     marginTop: 4,
+  },
+  serviceSwitch: {
+    flexDirection: 'row',
+    width: '100%',
+    padding: 4,
+    gap: 4,
+    borderRadius: 50,
+    backgroundColor: colors.secondary_20,
+  },
+  serviceOption: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderRadius: 50,
+  },
+  serviceOptionActive: {
+    backgroundColor: colors.primary_100,
+  },
+  deliveryBox: {
+    width: '100%',
+    gap: 10,
+  },
+  deliveryInput: {
+    width: '100%',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    borderColor: colors.secondary_20,
+    fontSize: 15,
+    color: colors.secondary_100,
   },
   button: {
     marginTop: 'auto',
