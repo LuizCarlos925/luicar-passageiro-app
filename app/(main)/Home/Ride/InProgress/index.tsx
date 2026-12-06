@@ -1,6 +1,6 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { format } from 'date-fns';
 
@@ -12,28 +12,165 @@ import { DriverCard } from '@/components/DriverCard/DriverCard';
 import { GlobalContainer } from '@/components/Container/Container';
 
 import { useRide } from '@/context/useRide';
+import { api } from '@/services/api';
 
 import { colors } from '@/global/theme';
 
 import { formatCurrency, formatPaymentMethod } from '@/utils/format';
 import { IconComponent } from '@/components/Icon/Icon';
 
+const errorMessage = (error: any) =>
+  error?.response?.data?.error?.message ||
+  error?.message ||
+  'Não foi possível registrar sua escolha. Tente de novo.';
+
 const InProgress = () => {
   const { top } = useSafeAreaInsets();
 
   const { ride, handleFindRide } = useRide();
-  const isDelivery = String((ride as any)?.deliveryType) === 'delivery';
-  const deliveryStage = String((ride as any)?.deliveryStage || '');
+  const trip: any = ride;
+  const isDelivery = String(trip?.deliveryType) === 'delivery';
+  const deliveryStage = String(trip?.deliveryStage || '');
+  const absentDecision = String(trip?.absentDecision || '');
+  const [isSending, setIsSending] = useState(false);
+
+  const waitingDecision =
+    isDelivery && deliveryStage === 'destinatarioAusente' && !absentDecision;
 
   useFocusEffect(
     useCallback(() => {
+      // Enquanto espera a decisao do remetente, atualiza mais rapido
       const interval = setInterval(() => {
         handleFindRide();
-      }, 15000);
+      }, waitingDecision ? 5000 : 15000);
 
       return () => clearInterval(interval);
-    }, []),
+    }, [waitingDecision]),
   );
+
+  const sendDecision = async (decision: 'deixarComTerceiro' | 'devolver') => {
+    if (isSending) return;
+    try {
+      setIsSending(true);
+      await api.post(`delivery/${trip?.id}/decision`, { decision });
+      await handleFindRide();
+    } catch (error) {
+      Alert.alert('Entrega', errorMessage(error));
+      handleFindRide();
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  const askReturn = () => {
+    Alert.alert(
+      'Devolver o pacote',
+      `O motorista vai trazer o pacote de volta ao endereço de coleta. A volta custa ${formatCurrency(trip?.totalValue || 0)}, o mesmo valor da ida.`,
+      [
+        { text: 'Voltar', style: 'cancel' },
+        { text: 'Devolver', onPress: () => sendDecision('devolver') },
+      ],
+    );
+  };
+
+  const headerText = !isDelivery
+    ? 'Você está a caminho do seu destino'
+    : waitingDecision
+    ? 'Destinatário ausente: escolha o que fazer'
+    : deliveryStage === 'destinatarioAusente' && absentDecision === 'deixarComTerceiro'
+    ? 'O motorista vai deixar com vizinho ou portaria'
+    : deliveryStage === 'destinatarioAusente' || deliveryStage === 'devolvendo'
+    ? 'Destinatário ausente: o pacote está voltando'
+    : 'Seu pacote está a caminho do destino';
+
+  const renderDeliveryBox = () => {
+    if (!isDelivery) return null;
+
+    if (waitingDecision) {
+      return (
+        <View style={styles.box}>
+          <Text size={16} fontWeight={600} color={colors.neutro_00}>
+            Ninguém atendeu no endereço de entrega
+          </Text>
+          <Text size={14} color={colors.neutro_00}>
+            O que o motorista deve fazer? Se você não responder em 5 minutos, o
+            pacote volta para você.
+          </Text>
+
+          {isSending ? (
+            <ActivityIndicator size={22} color={colors.neutro_00} />
+          ) : (
+            <>
+              <Pressable
+                onPress={() => sendDecision('deixarComTerceiro')}
+                style={styles.button}
+              >
+                <Text size={15} fontWeight={600} color={colors.neutro_00}>
+                  Deixar com vizinho ou portaria
+                </Text>
+              </Pressable>
+
+              <Pressable onPress={askReturn} style={styles.buttonOutline}>
+                <Text size={15} fontWeight={600} color={colors.neutro_00}>
+                  {`Devolver para mim (${formatCurrency(trip?.totalValue || 0)})`}
+                </Text>
+              </Pressable>
+            </>
+          )}
+        </View>
+      );
+    }
+
+    if (deliveryStage === 'destinatarioAusente' && absentDecision === 'deixarComTerceiro') {
+      return (
+        <View style={styles.box}>
+          <Text size={14} color={colors.neutro_00}>
+            Você autorizou deixar o pacote com um vizinho ou na portaria. O
+            motorista vai registrar o nome de quem recebeu e tirar uma foto.
+          </Text>
+        </View>
+      );
+    }
+
+    if (deliveryStage === 'devolvendo' && trip?.returnCode) {
+      return (
+        <View style={styles.box}>
+          <Text size={14} color={colors.neutro_00}>
+            O pacote está voltando para você. Quando o motorista chegar,
+            informe este código de devolução:
+          </Text>
+          <Text
+            size={32}
+            fontWeight={700}
+            color={colors.neutro_00}
+            style={{ textAlign: 'center', letterSpacing: 8 }}
+          >
+            {String(trip.returnCode)}
+          </Text>
+          <Text size={13} color={colors.neutro_00}>
+            {`A volta custa ${formatCurrency(trip?.totalValue || 0)}. O valor fica pendente na sua conta e precisa ser pago antes do próximo pedido.`}
+          </Text>
+        </View>
+      );
+    }
+
+    if (deliveryStage === 'destinatarioAusente' || deliveryStage === 'devolvendo') {
+      return (
+        <View style={styles.box}>
+          <Text size={14} color={colors.neutro_00}>
+            O pacote vai voltar para você. O código de devolução aparece aqui
+            quando o motorista iniciar a volta.
+          </Text>
+        </View>
+      );
+    }
+
+    return (
+      <Text size={14} color={colors.neutro_00}>
+        {`Entrega para ${trip?.recipientName || ''} • código de entrega: ${String(trip?.recipientPhone || '').slice(-4)}`}
+      </Text>
+    );
+  };
 
   return (
     <GlobalContainer
@@ -48,7 +185,7 @@ const InProgress = () => {
             <ActivityIndicator size={22} color={colors.neutro_00} />
 
             <Text size={16} color={colors.neutro_00}>
-              {isDelivery ? (deliveryStage === 'destinatarioAusente' ? 'Destinatário ausente: o pacote está voltando' : 'Seu pacote está a caminho do destino') : 'Você está a caminho do seu destino'}
+              {headerText}
             </Text>
           </View>
 
@@ -77,11 +214,8 @@ const InProgress = () => {
           Informações da viagem
         </Text>
 
-        {isDelivery && (
-          <Text size={14} color={colors.neutro_00}>
-            {`Entrega para ${(ride as any)?.recipientName || ''} • código de entrega: ${String((ride as any)?.recipientPhone || '').slice(-4)}`}
-          </Text>
-        )}
+        {renderDeliveryBox()}
+
         <DriverCard vehicle={ride?.vehicle} driver={ride?.driver} />
 
         <GroupText
@@ -175,6 +309,31 @@ const styles = StyleSheet.create({
   infoWrapper: {
     alignItems: 'center',
     gap: 5,
+  },
+  box: {
+    width: '100%',
+    gap: 10,
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.primary_100,
+  },
+  button: {
+    width: '100%',
+    height: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+    backgroundColor: colors.primary_100,
+  },
+  buttonOutline: {
+    width: '100%',
+    height: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.neutro_00,
   },
   support: {
     flexDirection: 'row',
