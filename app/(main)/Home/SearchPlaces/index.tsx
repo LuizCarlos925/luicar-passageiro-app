@@ -1,3 +1,4 @@
+import { router as debtRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useForm, useWatch } from 'react-hook-form';
@@ -205,6 +206,11 @@ const SearchPlaces = () => {
     } catch (err: any) {
       const errMsg = String(err?.response?.data?.error?.message || err?.message || '');
       const outOfArea = errMsg.includes('não atendemos');
+      if (errMsg.includes('devolução de entrega pendente')) {
+        setIsLoading(false);
+        debtRouter.push('/(main)/Home/ReturnDebt' as any);
+        return;
+      }
       logRideAttemptEvent({
         eventType: (outOfArea ? 'out_of_area' : 'app_error') as any,
         failReason: errMsg ? errMsg.slice(0, 200) : 'onSubmit_error',
